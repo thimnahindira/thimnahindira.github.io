@@ -1,5 +1,5 @@
 /* Regras de estudo e armazenamento. Tudo fica só neste navegador (localStorage). */
-const CHAVE='rumo-bcb-v1', PROVA='2027-04-11', VESPERA='2027-04-10', RETA='2027-03-15', APROF='2027-02-01';
+const CHAVE='rumo-bcb-v1', PROVA='2027-04-11', INICIO='2027-01-04', VESPERA='2027-04-10', RETA='2027-03-15', APROF='2027-02-01';
 const META={G:22,E:45}, MINIMO={G:15,E:30}, TOTAL={G:30,E:60};
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 let hojeFixo=null;
@@ -12,6 +12,9 @@ const NOVO=()=>({v:1,cfg:null,diag:{ok:false,r:{}},u:{},q:{},c:{},e:{},dias:{},h
 let S=NOVO(), semDisco=false;
 function valido(o){ return o&&typeof o==='object'&&o.v===1&&['diag','u','q','c','e','dias','hist','chk'].every(k=>o[k]&&typeof o[k]==='object')&&Array.isArray(o.sims)&&Array.isArray(o.disc); }
 function carregar(){ try{ const t=localStorage.getItem(CHAVE); if(t){ const o=JSON.parse(t); if(valido(o)) S=Object.assign(NOVO(),o); else localStorage.setItem(CHAVE+'-antigo',t); } }catch(e){ semDisco=true; } }
+/* Quem começou na primeira versão ganha a carga combinada depois, sem perder progresso. */
+const CFG=()=>({ini:hoje(),min:120,minFer:240,ferFim:'2027-01-17',folga:0,v2:true});
+function atualizarVersao(){ if(S.cfg&&!S.cfg.v2){ S.cfg=Object.assign(CFG(),{ini:S.cfg.ini}); const D=S.dias[hoje()]; if(D&&D.plano&&!D.plano.some(p=>p.ok)) D.plano=null; salvar(); } }
 function salvar(){ try{ localStorage.setItem(CHAVE,JSON.stringify(S)); semDisco=false; }catch(e){ semDisco=true; } }
 
 const MS=Object.values(MATERIAS);
@@ -71,9 +74,11 @@ function questoesLicao(uid){
   if(vistas.length){ const v=vistas.sort((a,b)=>prio(b)-prio(a))[0]; escolher(UNIDADES[v].qs,1).forEach(k=>l.splice(Math.ceil(l.length/2),0,Object.assign({relampago:true},QUESTOES[k]))); }
   return l;
 }
-function misto(n){ const us=Object.keys(UNIDADES).sort((a,b)=>prio(b)-prio(a)); const r=[],cont={}; 
-  for(const lim of [1,2,4]) for(const u of us){ if(r.length>=n) break; const m=UNIDADES[u].m; if((cont[m]||0)>=lim) continue; const k=escolher(UNIDADES[u].qs,1,r.map(x=>x.id))[0]; if(k){ r.push(QUESTOES[k]); cont[m]=(cont[m]||0)+1; } }
+function misto(n,vistas=false,evita=[]){ let us=Object.keys(UNIDADES).sort((a,b)=>prio(b)-prio(a)); if(vistas){ const v=us.filter(U0); if(v.length>=5) us=v; } const r=[],cont={}, qtd=us.length;
+  for(const lim of [1,2,4,9]) for(const u of us){ if(r.length>=n) break; const m=UNIDADES[u].m; if((cont[m]||0)>=lim) continue; const k=escolher(UNIDADES[u].qs,1,evita.concat(r.map(x=>x.id)))[0]; if(k){ r.push(QUESTOES[k]); cont[m]=(cont[m]||0)+1; } }
   return intercala(r); }
+/* Lição do dia: a única coisa que conta a ofensiva. Erros que vencem primeiro, depois o que já foi estudado. */
+function questoesDia(){ const e=errosHoje().sort((a,b)=>S.e[a].d<S.e[b].d?-1:1).slice(0,4); return intercala(e.map(k=>QUESTOES[k]).concat(misto(8-e.length,true,e))); }
 function reforco(m,n=12){ const us=MATERIAS[m].unidades.slice().sort((a,b)=>U(a.id).p-U(b.id).p); const r=[]; let i=0;
   const pool=us.flatMap((u,ix)=>escolher(u.qs,ix<2?5:3)); const l=pool.slice(0,n).map(k=>QUESTOES[k]); us.forEach(u=>{ if(GERADORES[u.id]&&l.length<n+2) l.push(gerar(u.id)); }); return embaralha(l).slice(0,n+2); }
 function intercala(l){ const r=[], q=embaralha(l); while(q.length){ let i=q.findIndex(x=>!r.length||x.m!==r[r.length-1].m); if(i<0) i=0; r.push(q.splice(i,1)[0]); } return r; }
@@ -88,38 +93,48 @@ function montarSimulado(tipo){
   return l;
 }
 
-/* Calendário de provas de treino, aos domingos. */
-const AGENDA={'2027-01-31':['sim','full'],'2027-02-14':['real','cvm24'],'2027-03-07':['sim','full'],'2027-03-21':['real','epe24'],'2027-04-04':['sim','full']};
+/* Provas de treino aos sábados (ou domingos, se a folga for sábado). */
+const AGENDA_BASE={'2027-01-30':['sim','full'],'2027-02-13':['real','cvm24'],'2027-03-06':['sim','full'],'2027-03-20':['real','epe24'],'2027-04-03':['sim','full']};
+const diaProva=()=>S.cfg&&S.cfg.folga===6?0:6;
+const agenda=()=>diaProva()===6?AGENDA_BASE:Object.fromEntries(Object.entries(AGENDA_BASE).map(([d,v])=>[soma(d,1),v]));
 const NOMESIM={full:'Simulado completo (90 questões, 5h)',mini:'Mini-simulado (20 questões, 50 min)',cvm24:'Prova real: CVM 2024',epe24:'Prova real: EPE 2024'};
 function fase(d=hoje()){
   if(d>PROVA) return ['fim','Prova realizada']; if(d===PROVA) return ['dia','Dia da prova']; if(d===VESPERA) return ['vesp','Véspera'];
   if(d>=RETA) return ['reta','Reta final']; if(d>=APROF) return ['aprof','Aprofundamento']; return ['base','Base']; }
-function minutos(d=hoje()){ const c=S.cfg; if(!c) return 60; const fer=d<=c.ferFim&&d>=c.ini; let m=fer?c.minFer:c.min; const n=dif(c.ini,d); if(n<3) m=Math.min(m,[40,60,90][n]||40); return m; }
-function criarPlano(d=hoje()){
-  const f=fase(d)[0], P=[]; let m=minutos(d); const add=(t,x,min)=>{ P.push({t,x,min,ok:false}); m-=min; };
+function minutos(d=hoje()){ const c=S.cfg; return !c?120:d>=INICIO&&d<=c.ferFim?c.minFer:c.min; }
+
+/* Calendário: calculado de hoje até a véspera. Aula não feita volta sozinha para a fila dos próximos dias. */
+const ORDEM_AULAS=()=>MS.flatMap(m=>m.unidades.map((u,i)=>[u.id,(i+.5)/m.unidades.length*(.75+nivelIni(m.id)*.5)-m.peso/60])).sort((a,b)=>a[1]-b[1]).map(x=>x[0]);
+function contexto(){ const ult={}; Object.keys(S.u).forEach(k=>{ if(S.u[k].li) ult[k]=S.u[k].ult||hoje(); });
+  return { fila:ORDEM_AULAS().filter(k=>!U0(k)), ult, ref:{}, tr:TREINOS.filter(t=>!(S.tr||{})[t.id]).map(t=>t.id), dc:DISCURSIVAS.filter(x=>!S.disc.some(y=>y.id===x.id)).sort((a,b)=>prioM(b.m)-prioM(a.m)).map(x=>x.id) }; }
+function usar(K,p,d){ if(p.t==='aula'||p.t==='licao'||p.t==='revisa'){ K.fila=K.fila.filter(k=>k!==p.x); K.ult[p.x]=d; } if(p.t==='treino') K.tr=K.tr.filter(x=>x!==p.x); if(p.t==='disc') K.dc=K.dc.filter(x=>x!==p.x); if(p.t==='reforco') K.ref[p.x]=d; }
+function montaDia(d,m,K){
+  const f=fase(d)[0], P=[], ds=dt(d).getDay(), mats=[]; const add=(t,x,min)=>{ const p={t,x,min,ok:false}; P.push(p); usar(K,p,d); m-=min; };
   if(f==='dia'||f==='fim') return P;
   if(f==='vesp'){ add('cards',20,15); add('check','vespera',10); return P; }
-  add('cards',m<=30?10:14,m<=30?5:8);
-  if(errosHoje().length) add('erros',null,Math.min(12,4+errosHoje().length));
-  const ds=dt(d).getDay();
-  if(ds===0){ const a=AGENDA[d]; if(a){ P.push({t:a[0],x:a[1],min:a[1]==='cvm24'?240:300,ok:false}); return P; } if(dif(S.cfg.ini,d)>2) add('sim','mini',50); }
-  if(ds===6&&dif(S.cfg.ini,d)>2) add('disc',discDaSemana(),60);
-  const rec=k=>S.u[k]&&S.u[k].li&&S.u[k].ult&&dif(S.u[k].ult,d)<3?1:0; // não repete lição vista há menos de 3 dias
-  const us=Object.keys(UNIDADES).sort((a,b)=>rec(a)-rec(b)||prio(b)-prio(a)), usadas=[], ontem=((S.dias[soma(d,-1)]||{}).plano||[]).filter(p=>p.t==='reforco').map(p=>p.x); let i=0, L=0;
-  while(m>=12&&i<8){ i++;
-    if(L===2&&!P.some(p=>p.t==='misto')){ add('misto',12,15); continue; }
-    if(L>=2&&m>=30&&!P.some(p=>p.t==='fora')){ add('fora',usadas[0],30); continue; }
-    if(L===1&&(ds===2||ds===4)&&m>=25&&m<50&&!P.some(p=>p.t==='fora')){ add('fora',usadas[0],25); continue; }
-    if(L>=4) break;
-    if(f==='reta'){ const mm=fracas().map(x=>x.id).find(x=>!usadas.includes(x)&&!ontem.includes(x)); if(!mm) break; usadas.push(mm); add('reforco',mm,15); L++; continue; }
-    const temG=usadas.some(x=>MATERIAS[x].grupo==='G'); 
-    const u=us.find(k=>!usadas.includes(UNIDADES[k].m)&&(L!==1||temG||MATERIAS[UNIDADES[k].m].grupo==='G'))||us.find(k=>!usadas.includes(UNIDADES[k].m)); if(!u) break;
-    usadas.push(UNIDADES[u].m); add('licao',u,15); L++;
-  }
-  if(!P.some(p=>['licao','reforco','sim','disc'].includes(p.t))){ const u=us[0]; f==='reta'?add('reforco',fracas()[0].id,15):add('licao',u,15); }
+  if(ds===S.cfg.folga) return P;
+  const pega=()=>{ const temG=mats.some(x=>MATERIAS[x].grupo==='G'), ok=k=>!mats.includes(UNIDADES[k].m); const u=K.fila.find(k=>ok(k)&&(mats.length<1||temG||MATERIAS[UNIDADES[k].m].grupo==='G'))||K.fila.find(ok)||K.fila[0]; if(u) mats.push(UNIDADES[u].m); return u; };
+  if(d<INICIO){ const u=pega(); if(u) add('aula',u,50); return P; }
+  const A=agenda()[d]; if(A){ add(A[0],A[1],A[1]==='cvm24'?240:300); return P; }
+  if(ds===diaProva()) add('sim','mini',50);
+  if(ds===3&&d>='2027-01-13'&&m>=60) add('disc',K.dc[0]||DISCURSIVAS[dif(INICIO,d)%DISCURSIVAS.length].id,60);
+  if(ds===2&&d>='2027-01-12'&&m>=60&&K.tr.length) add('treino',K.tr[0],TREINOS.find(t=>t.id===K.tr[0]).min);
+  const fim=m>=200?35:m>=100?20:10; let n=0;
+  if(f==='reta'){ const pr=x=>prioM(x)*Math.min(2,K.ref[x]?.1+dif(K.ref[x],d)/4:2); const lim=d>='2027-04-05'?2:5;
+    while(m-fim>=30&&n<lim){ const x=MS.map(x=>x.id).filter(x=>!mats.includes(x)).sort((a,b)=>pr(b)-pr(a))[0]; if(!x) break; mats.push(x); add('reforco',x,30); n++; } }
+  else while(m-fim>=45&&n<3&&K.fila.length){ const x=pega(); add('aula',x,50); n++; }
+  const pu=k=>{ const u=UNIDADES[k], M=MATERIAS[u.m]; return M.peso/M.unidades.length*(1.3-(S.u[k]?S.u[k].p:nivelIni(u.m)))*Math.min(4,.2+dif(K.ult[k],d)/8); };
+  let r=0; if(d<'2027-04-05') while(m-fim>=22&&r<4){ const x=Object.keys(K.ult).filter(k=>dif(K.ult[k],d)>=1&&!mats.includes(UNIDADES[k].m)).sort((a,b)=>pu(b)-pu(a))[0]; if(!x) break; mats.push(UNIDADES[x].m); add('revisa',x,25); r++; }
+  if(m-fim>=15&&!r) add('cards',15,15);
+  if(fim>=20&&m>=15) add('misto',12,20); if(fim!==20&&m>=8) add('erros',null,fim===35?15:10);
   return P;
 }
-function discDaSemana(){ const feitas=S.disc.map(x=>x.id); const l=DISCURSIVAS.filter(x=>!feitas.includes(x.id)); return (l.length?l.sort((a,b)=>prioM(b.m)-prioM(a.m))[0]:DISCURSIVAS[S.disc.length%DISCURSIVAS.length]).id; }
+let calMemo=null, calChave='';
+function calendario(){ const h=hoje(), D=S.dias[h]; const ch=JSON.stringify([h,S.cfg,S.diag.r,D&&D.plano,Object.keys(S.u).filter(U0).length,S.disc.length,S.tr&&Object.keys(S.tr).length]);
+  if(ch===calChave) return calMemo; const K=contexto(), c={}; const pl=planoHoje(); pl.forEach(p=>usar(K,p,h)); c[h]=pl;
+  for(let d=soma(h,1);d<=VESPERA;d=soma(d,1)) c[d]=montaDia(d,minutos(d),K);
+  c.sobra=K.fila.slice(); calMemo=c; calChave=JSON.stringify([h,S.cfg,S.diag.r,pl,Object.keys(S.u).filter(U0).length,S.disc.length,S.tr&&Object.keys(S.tr).length]); return c; }
+const criarPlano=(d=hoje(),m=minutos(d))=>montaDia(d,m,contexto());
 function planoHoje(){ const D=dia(); if(!D.plano){ D.plano=criarPlano(); salvar(); } return D.plano; }
-function concluir(t,x){ const D=dia(); D.ok=true; const p=(D.plano||[]).find(p=>p.t===t&&!p.ok&&(x==null||p.x===x||p.x==null||typeof p.x==='number')); if(p) p.ok=true; salvar(); }
+function concluir(t,x){ const ts=[].concat(t), p=(dia().plano||[]).find(p=>ts.includes(p.t)&&!p.ok&&(x==null||p.x===x||p.x==null||typeof p.x==='number')); if(p) p.ok=true; salvar(); }
 function sequencia(){ let d=hoje(), n=0; if(!(S.dias[d]&&S.dias[d].ok)) d=soma(d,-1); let folga=1; while(true){ if(S.dias[d]&&S.dias[d].ok){ n++; if(n%7===0) folga=1; } else if(n&&folga&&S.dias[soma(d,-1)]&&S.dias[soma(d,-1)].ok) folga--; else break; d=soma(d,-1); } return n; }

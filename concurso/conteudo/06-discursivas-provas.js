@@ -34,3 +34,19 @@ const FONTES = [
  ['João Victor de Oliveira, 10º lugar, Analista do Banco Central (TI)',`Estudou cerca de 8 meses, com PDFs, questões e revisão espaçada no Anki. Passou a focar as matérias mais fracas conforme o desempenho. Fazia redação toda semana. Seu maior arrependimento: ter feito poucas provas de treino.`,'https://concursos.estrategia.com/portal/depoimento/aprovado-no-concurso-do-banco-central-joao-victor-correia-de-oliveira/'],
  ['Marcos Paulo Barreto, 31º lugar, Analista do Banco Central (TI)',`Cerca de 3 horas líquidas nos dias úteis e 5 no fim de semana. Dividiu o edital em semanas, misturando matérias, com uma discursiva por semana e a última semana só para revisão. Metade do esforço foi em questões.`,'https://concursos.estrategia.com/portal/depoimento/entrevista-marcos-paulo-barros-barreto-aprovado-em-31-lugar-no-concurso-bacen-para-o-cargo-de-analista-area-tecnologia-da-informacao/']
 ];
+
+/* Treinos curtos com questões reais, uma vez por semana. As provas dos simulados ficam guardadas. */
+const _F='https://conhecimento.fgv.br/sites/default/files/concursos/';
+const CADERNOS = {
+ cvmM:{ nome:'CVM 2024, manhã', pdf:_F+'manha-analista-cvm-perfil-7-ciencia-de-dadosperfil-7-tipo-1.pdf', gabPdf:_F+'cvm2024_gabarito_definitivo_manha_asdas5c.pdf', gab:'ADCBDBEDBCEEAABCBEBADEECEEEDBEDBBDABACCB' },
+ alego:{ nome:'ALEGO 2026, Ciência de Dados', pdf:_F+'analista-legislativo-analista-de-ciencia-de-dados-cns101-tipo-1.pdf', gabPdf:_F+'gabarito-definitivo-ale-go.pdf', gab:'CECEABABAEDAACBAECBDDBDEECECCEABEDEACBEBCAEAECECBBECECAECEACBCAEBEBCEC' }
+};
+const TREINOS = [
+ ['t1','cvmM','Ciência de dados',20,{31:'ml',32:'ml',33:'ml',34:'eng',35:'viz'}],
+ ['t2','cvmM','Português',30,Object.fromEntries([1,2,3,4,5,6,7,8,9,10].map(n=>[n,'port']))],
+ ['t3','cvmM','Legislação e raciocínio lógico',25,{26:'leg',28:'leg',30:'leg',36:'rlm',37:'rlm',38:'rlm',39:'rlm',40:'rlm'}],
+ ['t4','alego','Dados e IA, parte 1',40,{41:'ml',42:'gov',43:'ml',44:'ml',45:'bd',46:'bd',47:'bd',48:'ml',49:'ml',50:'ml',51:'ml',52:'ml',53:'ml',54:'ml',55:'ml'}],
+ ['t5','alego','Português',40,Object.fromEntries(Array.from({length:14},(_,i)=>[i+1,'port']))],
+ ['t6','alego','Lógica e legislação',25,{15:'rlm',16:'rlm',17:'rlm',18:'rlm',19:'rlm',20:'rlm',32:'leg',37:'leg'}],
+ ['t7','alego','Dados e IA, parte 2',40,{56:'ml',57:'ml',58:'ml',59:'prog',60:'viz',61:'viz',62:'bd',63:'viz',64:'viz',65:'viz',66:'viz',67:'viz',68:'ml',69:'ml',70:'prog'}]
+].map(([id,c,nome,min,q])=>({id,c,nome,min,q}));
